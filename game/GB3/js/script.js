@@ -56,7 +56,7 @@ const RESULT_ERROR = 1;
 const SCREEN_WIDTH = 160;
 const SCREEN_HEIGHT = 144;
 // Soft Pixel post-processing strength: 0 = off, 0.15 = subtle, 1 = strong.
-const SOFT_PIXEL_BLUR_STRENGTH = 0.5;
+const SOFT_PIXEL_BLUR_STRENGTH = 0.0;
 const SGB_SCREEN_WIDTH = 256;
 const SGB_SCREEN_HEIGHT = 224;
 const SGB_SCREEN_LEFT = (SGB_SCREEN_WIDTH - SCREEN_WIDTH) >> 1;
@@ -1341,8 +1341,8 @@ class WebGLRenderer {
       gl.UNSIGNED_BYTE,
       null
     );
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     return texture;
   }
 
