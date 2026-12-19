@@ -1,0 +1,50 @@
+TORANEA - SOFT PIXEL WEB TEMPLATE
+=================================
+
+What this does
+--------------
+Adds a subtle four-neighbour GLSL soft-pixel blend to the existing Binjgb
+WebGL renderer. It also applies a subtle CSS blur to the existing Canvas2D
+fallback so devices that cannot use WebGL still receive a softening effect.
+
+Default strength
+----------------
+In js/script.js, find:
+
+  const SOFT_PIXEL_BLUR_STRENGTH = 0.15;
+
+Suggested values:
+  0.00 = off
+  0.10 = very subtle
+  0.15 = subtle (default)
+  0.20 = more visible
+  0.35 = strong
+
+Install into GB Studio 4.3.3
+----------------------------
+1. Back up your GB Studio project.
+2. In GB Studio, use Settings > Web Export Settings > Eject Web Template
+   if you have not already ejected the default template.
+3. Close GB Studio or leave it open with the project saved.
+4. Extract the contents of this ZIP into:
+      <PROJECT_ROOT>/assets/web/binjgb/
+   Allow the files to overwrite the matching template files.
+   Keep the folder structure (css/, js/, index.html, binjgb.js, etc.).
+5. In GB Studio, choose Export > Export Web.
+6. Open the newly generated:
+      <PROJECT_ROOT>/build/web/index.html
+   and test the game.
+
+Important
+---------
+- This affects the Web build only. It does not change the Game Boy ROM.
+- The original project assets and game logic are not modified.
+- The WebGL shader samples only within the active framebuffer area to avoid
+  blending with unused texture padding.
+- The Canvas2D fallback uses a small CSS blur; its appearance may differ
+  slightly from the WebGL shader.
+- The archive is based on the web template supplied by the user. Keep your
+  original template backup so you can revert if needed.
+
+If the effect is too strong or too weak, change the strength constant in
+js/script.js and export Web again.

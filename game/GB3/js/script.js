@@ -6,13 +6,28 @@
  */
 "use strict";
 
-// User configurable.
-const ROM_FILENAME = "rom/damaze.gb";
 const ENABLE_REWIND = true;
 const ENABLE_PAUSE = false;
 const ENABLE_SWITCH_PALETTES = true;
 const OSGP_DEADZONE = 0.1; // On screen gamepad deadzone range
-const CGB_COLOR_CURVE = 2; // 0: none, 1: Sameboy "Emulate Hardware" 2: Gambatte/Gameboy Online
+const DEFAULT_WEB_CONFIG = {
+  rom: "rom/game.gb",
+  colorCorrection: "default",
+  customControls: {},
+};
+
+const toBinjgbColorCorrection = (colorCorrection) => {
+  // 0: none, 1: Sameboy "Emulate Hardware", 2: Gambatte/Gameboy Online
+  if (colorCorrection === "none") {
+    return 0;
+  }
+  return 2;
+};
+
+let webConfig = DEFAULT_WEB_CONFIG;
+const webConfigPromise = fetch("gbstudio.json")
+  .then((response) => response.json())
+  .catch(() => DEFAULT_WEB_CONFIG);
 
 // List of DMG palettes to switch between. By default it includes all 84
 // built-in palettes. If you want to restrict this, change it to an array of
@@ -36,11 +51,12 @@ const PALETTES = [
   79, 80, 81, 82, 83,
 ];
 
-
 const RESULT_OK = 0;
 const RESULT_ERROR = 1;
 const SCREEN_WIDTH = 160;
 const SCREEN_HEIGHT = 144;
+// Soft Pixel post-processing strength: 0 = off, 0.15 = subtle, 1 = strong.
+const SOFT_PIXEL_BLUR_STRENGTH = 0.15;
 const SGB_SCREEN_WIDTH = 256;
 const SGB_SCREEN_HEIGHT = 224;
 const SGB_SCREEN_LEFT = (SGB_SCREEN_WIDTH - SCREEN_WIDTH) >> 1;
@@ -140,7 +156,8 @@ const vm = new VM();
 
 // Load a ROM.
 (async function go() {
-  let response = await fetch(ROM_FILENAME);
+  webConfig = await webConfigPromise;
+  let response = await fetch(webConfig.rom);
   let romBuffer = await response.arrayBuffer();
   const extRam = new Uint8Array(JSON.parse(localStorage.getItem("extram")));
   Emulator.start(await binjgbPromise, romBuffer, extRam);
@@ -176,7 +193,7 @@ class Emulator {
       romBuffer.byteLength,
       Audio.ctx.sampleRate,
       AUDIO_FRAMES,
-      CGB_COLOR_CURVE
+      toBinjgbColorCorrection(webConfig.colorCorrection)
     );
     if (this.e == 0) {
       throw new Error("Invalid ROM.");
@@ -484,6 +501,7 @@ class Emulator {
       "]": this.keyNextPalette.bind(this),
     };
 
+    const customControls = webConfig.customControls || {};
     if (customControls.down && customControls.down.length > 0) {
       customControls.down.forEach((k) => {
         this.keyFuncs[String(k).toLowerCase()] = this.setJoypDown.bind(this);
@@ -675,6 +693,11 @@ class Emulator {
   }
   setJoypA(set) {
     this.module._set_joyp_A(this.e, set);
+  }
+  serialCallback(_x) {
+      // CM: Added a noop here to prevent binjgb throwing an error when
+      // data is sent on link cable, can update this later
+      // to send logs to GB Studio debugger
   }
 }
 
@@ -1113,6 +1136,11 @@ class Video {
 class Canvas2DRenderer {
   constructor(el) {
     this.ctx = el.getContext("2d");
+    // Canvas2D fallback for browsers where WebGL is unavailable.
+    // Keep this subtle; WebGL uses the shader below for more controlled sampling.
+    if (SOFT_PIXEL_BLUR_STRENGTH > 0) {
+      el.style.filter = `blur(${(SOFT_PIXEL_BLUR_STRENGTH * 2).toFixed(2)}px)`;
+    }
     this.imageData = this.ctx.createImageData(SCREEN_WIDTH, SCREEN_HEIGHT);
     this.sgbImageData = this.ctx.createImageData(
       SGB_SCREEN_WIDTH,
@@ -1172,10 +1200,31 @@ class WebGLRenderer {
     );
     const fragmentShader = compileShader(
       gl.FRAGMENT_SHADER,
-      `varying highp vec2 vTexCoord;
+      `precision mediump float;
+        varying highp vec2 vTexCoord;
         uniform sampler2D uSampler;
+        uniform highp vec2 uTexelSize;
+        uniform highp vec4 uUvBounds;
+        uniform mediump float uBlurStrength;
+
         void main(void) {
-          gl_FragColor = texture2D(uSampler, vTexCoord);
+          vec4 center = texture2D(uSampler, vTexCoord);
+
+          // Clamp neighboring samples to the active framebuffer area.
+          // This prevents sampling unused/transparent texture padding.
+          vec2 uvLeft  = clamp(vTexCoord - vec2(uTexelSize.x, 0.0), uUvBounds.xy, uUvBounds.zw);
+          vec2 uvRight = clamp(vTexCoord + vec2(uTexelSize.x, 0.0), uUvBounds.xy, uUvBounds.zw);
+          vec2 uvUp    = clamp(vTexCoord - vec2(0.0, uTexelSize.y), uUvBounds.xy, uUvBounds.zw);
+          vec2 uvDown  = clamp(vTexCoord + vec2(0.0, uTexelSize.y), uUvBounds.xy, uUvBounds.zw);
+
+          vec4 neighbors =
+              texture2D(uSampler, uvLeft) +
+              texture2D(uSampler, uvRight) +
+              texture2D(uSampler, uvUp) +
+              texture2D(uSampler, uvDown);
+
+          vec4 softened = mix(center, neighbors * 0.25, clamp(uBlurStrength, 0.0, 1.0));
+          gl_FragColor = softened;
         }`
     );
 
@@ -1191,6 +1240,11 @@ class WebGLRenderer {
     this.aPos = gl.getAttribLocation(program, "aPos");
     this.aTexCoord = gl.getAttribLocation(program, "aTexCoord");
     this.uSampler = gl.getUniformLocation(program, "uSampler");
+    this.uTexelSize = gl.getUniformLocation(program, "uTexelSize");
+    this.uUvBounds = gl.getUniformLocation(program, "uUvBounds");
+    this.uBlurStrength = gl.getUniformLocation(program, "uBlurStrength");
+    gl.uniform2f(this.uTexelSize, 1 / 256, 1 / 256);
+    gl.uniform1f(this.uBlurStrength, SOFT_PIXEL_BLUR_STRENGTH);
 
     this.fbTexture = this.createTexture();
     this.sgbFbTexture = this.createTexture();
@@ -1327,10 +1381,27 @@ class WebGLRenderer {
     gl.clearColor(0.5, 0.5, 0.5, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
+    // Main Game Boy framebuffer (160x144), stored in a 256x256 texture.
+    gl.uniform4f(
+      this.uUvBounds,
+      0.5 / 256,
+      0.5 / 256,
+      (SCREEN_WIDTH - 0.5) / 256,
+      (SCREEN_HEIGHT - 0.5) / 256
+    );
+
     if (vm.canvas.useSgbBorder) {
       gl.bindTexture(gl.TEXTURE_2D, this.fbTexture);
       gl.drawArrays(gl.TRIANGLE_STRIP, 4, 4);
 
+      // Super Game Boy border texture (256x224).
+      gl.uniform4f(
+        this.uUvBounds,
+        0.5 / 256,
+        0.5 / 256,
+        (SGB_SCREEN_WIDTH - 0.5) / 256,
+        (SGB_SCREEN_HEIGHT - 0.5) / 256
+      );
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindTexture(gl.TEXTURE_2D, this.sgbFbTexture);
