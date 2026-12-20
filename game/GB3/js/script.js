@@ -53,8 +53,9 @@ const PALETTES = [
 
 const RESULT_OK = 0;
 const RESULT_ERROR = 1;
-const SCREEN_WIDTH = 160;
-const SCREEN_HEIGHT = 144;
+//screen 160x144
+const SCREEN_WIDTH = 320;
+const SCREEN_HEIGHT = 288;
 // Soft Pixel post-processing strength: 0 = off, 0.15 = subtle, 1 = strong.
 const SOFT_PIXEL_BLUR_STRENGTH = 0.0;
 const SGB_SCREEN_WIDTH = 256;
