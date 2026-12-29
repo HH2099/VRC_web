@@ -80,3 +80,6 @@ https://syntystore.com/
 
 Stagit East
 https://assetstore.unity.com/publishers/6242
+
+RozenixVR
+https://github.com/RozenixVR/VRC-Picture-Loader
