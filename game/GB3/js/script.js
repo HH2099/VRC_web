@@ -42,7 +42,7 @@ const webConfigPromise = fetch("gbstudio.json")
 //   const DEFAULT_PALETTE_IDX = 1;
 //   const PALETTES = [16, 32, 64];
 //
-const DEFAULT_PALETTE_IDX = 17;
+const DEFAULT_PALETTE_IDX = 18;
 const PALETTES = [
   0, 3, 7, 9, 19, 26, 27, 33, 34, 59,
   60, 61, 62, 63, 64, 65, 66, 67, 68, 69,
