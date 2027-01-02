@@ -42,29 +42,19 @@ const webConfigPromise = fetch("gbstudio.json")
 //   const DEFAULT_PALETTE_IDX = 1;
 //   const PALETTES = [16, 32, 64];
 //
-const DEFAULT_PALETTE_IDX = 25;
+const DEFAULT_PALETTE_IDX = 75;
 const PALETTES = [
-  0, 3, 7, 9, 19, 26, 27, 33, 34, 59,
-  60, 61, 62, 63, 64, 65, 66, 67, 68, 69,
-  70, 71, 72, 73, 74, 75, 77, 78, 79, 80,
-  82, 83];
-
-//const PALETTES = [
-//  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-//  22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
-//  41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
-//  60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78,
-//  79, 80, 81, 82, 83,
-//];
-
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+  22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+  41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59,
+  60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78,
+  79, 80, 81, 82, 83,
+];
 
 const RESULT_OK = 0;
 const RESULT_ERROR = 1;
-//screen 160x144
 const SCREEN_WIDTH = 160;
 const SCREEN_HEIGHT = 144;
-// Soft Pixel post-processing strength: 0 = off, 0.15 = subtle, 1 = strong.
-const SOFT_PIXEL_BLUR_STRENGTH = 0.0;
 const SGB_SCREEN_WIDTH = 256;
 const SGB_SCREEN_HEIGHT = 224;
 const SGB_SCREEN_LEFT = (SGB_SCREEN_WIDTH - SCREEN_WIDTH) >> 1;
@@ -1144,11 +1134,6 @@ class Video {
 class Canvas2DRenderer {
   constructor(el) {
     this.ctx = el.getContext("2d");
-    // Canvas2D fallback for browsers where WebGL is unavailable.
-    // Keep this subtle; WebGL uses the shader below for more controlled sampling.
-    if (SOFT_PIXEL_BLUR_STRENGTH > 0) {
-      el.style.filter = `blur(${(SOFT_PIXEL_BLUR_STRENGTH * 2).toFixed(2)}px)`;
-    }
     this.imageData = this.ctx.createImageData(SCREEN_WIDTH, SCREEN_HEIGHT);
     this.sgbImageData = this.ctx.createImageData(
       SGB_SCREEN_WIDTH,
@@ -1208,31 +1193,10 @@ class WebGLRenderer {
     );
     const fragmentShader = compileShader(
       gl.FRAGMENT_SHADER,
-      `precision mediump float;
-        varying highp vec2 vTexCoord;
+      `varying highp vec2 vTexCoord;
         uniform sampler2D uSampler;
-        uniform highp vec2 uTexelSize;
-        uniform highp vec4 uUvBounds;
-        uniform mediump float uBlurStrength;
-
         void main(void) {
-          vec4 center = texture2D(uSampler, vTexCoord);
-
-          // Clamp neighboring samples to the active framebuffer area.
-          // This prevents sampling unused/transparent texture padding.
-          vec2 uvLeft  = clamp(vTexCoord - vec2(uTexelSize.x, 0.0), uUvBounds.xy, uUvBounds.zw);
-          vec2 uvRight = clamp(vTexCoord + vec2(uTexelSize.x, 0.0), uUvBounds.xy, uUvBounds.zw);
-          vec2 uvUp    = clamp(vTexCoord - vec2(0.0, uTexelSize.y), uUvBounds.xy, uUvBounds.zw);
-          vec2 uvDown  = clamp(vTexCoord + vec2(0.0, uTexelSize.y), uUvBounds.xy, uUvBounds.zw);
-
-          vec4 neighbors =
-              texture2D(uSampler, uvLeft) +
-              texture2D(uSampler, uvRight) +
-              texture2D(uSampler, uvUp) +
-              texture2D(uSampler, uvDown);
-
-          vec4 softened = mix(center, neighbors * 0.25, clamp(uBlurStrength, 0.0, 1.0));
-          gl_FragColor = softened;
+          gl_FragColor = texture2D(uSampler, vTexCoord);
         }`
     );
 
@@ -1248,11 +1212,6 @@ class WebGLRenderer {
     this.aPos = gl.getAttribLocation(program, "aPos");
     this.aTexCoord = gl.getAttribLocation(program, "aTexCoord");
     this.uSampler = gl.getUniformLocation(program, "uSampler");
-    this.uTexelSize = gl.getUniformLocation(program, "uTexelSize");
-    this.uUvBounds = gl.getUniformLocation(program, "uUvBounds");
-    this.uBlurStrength = gl.getUniformLocation(program, "uBlurStrength");
-    gl.uniform2f(this.uTexelSize, 1 / 256, 1 / 256);
-    gl.uniform1f(this.uBlurStrength, SOFT_PIXEL_BLUR_STRENGTH);
 
     this.fbTexture = this.createTexture();
     this.sgbFbTexture = this.createTexture();
@@ -1349,8 +1308,8 @@ class WebGLRenderer {
       gl.UNSIGNED_BYTE,
       null
     );
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     return texture;
   }
 
@@ -1389,27 +1348,10 @@ class WebGLRenderer {
     gl.clearColor(0.5, 0.5, 0.5, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    // Main Game Boy framebuffer (160x144), stored in a 256x256 texture.
-    gl.uniform4f(
-      this.uUvBounds,
-      0.5 / 256,
-      0.5 / 256,
-      (SCREEN_WIDTH - 0.5) / 256,
-      (SCREEN_HEIGHT - 0.5) / 256
-    );
-
     if (vm.canvas.useSgbBorder) {
       gl.bindTexture(gl.TEXTURE_2D, this.fbTexture);
       gl.drawArrays(gl.TRIANGLE_STRIP, 4, 4);
 
-      // Super Game Boy border texture (256x224).
-      gl.uniform4f(
-        this.uUvBounds,
-        0.5 / 256,
-        0.5 / 256,
-        (SGB_SCREEN_WIDTH - 0.5) / 256,
-        (SGB_SCREEN_HEIGHT - 0.5) / 256
-      );
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindTexture(gl.TEXTURE_2D, this.sgbFbTexture);
